@@ -22,7 +22,7 @@ A mobile-first social calendar web app for friend groups.
 
 ### Prerequisites
 
-- **Node.js 20.x or 22.x** (`node -v` to verify)
+- **Node.js 22.12 or newer** (`node -v` to verify)
 - **A Convex account** at https://convex.dev (free)
 - **A Google Cloud project** with OAuth Client ID + Secret (free, see step 4 below)
 
