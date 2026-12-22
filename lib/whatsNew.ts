@@ -14,6 +14,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "1.1.2",
+    title: "Planning together works better",
+    highlights: [
+      { emoji: "🔍", text: "Find a free day now goes by the time where you are." },
+      { emoji: "🔁", text: "Repeating events stay on the right day and time." },
+      { emoji: "🙋", text: "New to a group? You can now RSVP and comment on upcoming events made before you joined." },
+    ],
+  },
+  {
     version: "1.0.0",
     title: "Welcome to Decssy 1.0",
     highlights: [
