@@ -11,13 +11,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requireMember, requireUser } from "./lib/permissions";
 import { expandOccurrences } from "./lib/recurrence";
+import { isValidTimeZone } from "./lib/timezone";
 import { createNotification } from "./notifications";
 
 const TITLE_MIN = 1;
 const TITLE_MAX = 100;
 const DESCRIPTION_MAX = 2000;
 const LOCATION_MAX = 200;
-const TZ_PATTERN = /^[A-Za-z]+\/[A-Za-z_\/+\-0-9]+$|^UTC$/; // permissive IANA check
 
 function validate(args: {
   title: string;
@@ -39,7 +39,7 @@ function validate(args: {
   if (args.endUtc < args.startUtc) {
     throw new Error("Event end must be after start");
   }
-  if (!TZ_PATTERN.test(args.eventTimezone)) {
+  if (!isValidTimeZone(args.eventTimezone)) {
     throw new Error("Invalid IANA timezone");
   }
 }

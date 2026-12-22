@@ -24,6 +24,7 @@ import type * as lib_enums from "../lib/enums.js";
 import type * as lib_groupColors from "../lib/groupColors.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_recurrence from "../lib/recurrence.js";
+import type * as lib_timezone from "../lib/timezone.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as notifications from "../notifications.js";
 import type * as push from "../push.js";
@@ -55,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   "lib/groupColors": typeof lib_groupColors;
   "lib/permissions": typeof lib_permissions;
   "lib/recurrence": typeof lib_recurrence;
+  "lib/timezone": typeof lib_timezone;
   "lib/tokens": typeof lib_tokens;
   notifications: typeof notifications;
   push: typeof push;

@@ -110,9 +110,9 @@ export function utcToWall(utcMs: number, tz: string): number;
 export function wallToUtc(wallMs: number, tz: string): number;
 ```
 
-- [ ] **Step 1: Create the branch** `fix/scheduling` from the updated `main`.
-- [ ] **Step 2: Set up Vitest.** Run `npm install -D vitest@^5.1.2 convex-test@^0.0.76 @edge-runtime/vm`. Add the script `"test": "vitest run"`. Config: `environment: "edge-runtime"`, `include: ["tests/unit/**/*.test.ts"]`, `env: { TZ: "UTC" }` to match Convex.
-- [ ] **Step 3: Write the failing tests**
+- [x] **Step 1: Create the branch** `fix/scheduling` from the updated `main`.
+- [x] **Step 2: Set up Vitest.** Run `npm install -D vitest@^5.1.2 convex-test@^0.0.76 @edge-runtime/vm`. Add the script `"test": "vitest run"`. Config: `environment: "edge-runtime"`, `include: ["tests/unit/**/*.test.ts"]`, `env: { TZ: "UTC" }` to match Convex.
+- [x] **Step 3: Write the failing tests**
 
 ```ts
 const at = (iso: string) => Date.parse(iso);
@@ -137,8 +137,8 @@ test("validates zone names", () => {
 });
 ```
 
-- [ ] **Step 4: Run `npm test`.** Expected: FAIL, module not found.
-- [ ] **Step 5: Implement.** Use `Intl.DateTimeFormat(...).formatToParts` with `hourCycle: "h23"`, one cached formatter per zone, and keep the milliseconds. The inverse needs this algorithm:
+- [x] **Step 4: Run `npm test`.** Expected: FAIL, module not found.
+- [x] **Step 5: Implement.** Use `Intl.DateTimeFormat(...).formatToParts` with `hourCycle: "h23"`, one cached formatter per zone, and keep the milliseconds. The inverse needs this algorithm:
 
 ```ts
 const DAY = 86_400_000;
@@ -150,10 +150,10 @@ if (utcToWall(after, tz) === wallMs) return after;
 return before; // skipped time
 ```
 
-- [ ] **Step 6: Use it in `validate()`** in `convex/events.ts`: replace `TZ_PATTERN` with `isValidTimeZone`, keeping the message `Invalid IANA timezone`.
-- [ ] **Step 7: Run `npm test`.** Expected: PASS.
-- [ ] **Step 8: Confirm the live runtime agrees.** I found no official Convex statement on `Intl` time zone support. On the dev deployment, create one event in `Asia/Manila` (expect success), then call `events:createEvent` from the Convex dashboard, acting as that user, with `eventTimezone: "Foo/Bar"` (expect `Invalid IANA timezone`). If the Manila event is rejected, stop and report: the helper would need a time zone library.
-- [ ] **Step 9: Commit** `test: add unit tests and time zone helpers`.
+- [x] **Step 6: Use it in `validate()`** in `convex/events.ts`: replace `TZ_PATTERN` with `isValidTimeZone`, keeping the message `Invalid IANA timezone`.
+- [x] **Step 7: Run `npm test`.** Expected: PASS.
+- [ ] **Step 8: Confirm the live runtime agrees.** (Passed on a local Convex backend on 2026-12-22; repeat on the cloud dev deployment.) I found no official Convex statement on `Intl` time zone support. On the dev deployment, create one event in `Asia/Manila` (expect success), then call `events:createEvent` from the Convex dashboard, acting as that user, with `eventTimezone: "Foo/Bar"` (expect `Invalid IANA timezone`). If the Manila event is rejected, stop and report: the helper would need a time zone library.
+- [x] **Step 9: Commit** `test: add unit tests and time zone helpers`.
 
 ---
 
