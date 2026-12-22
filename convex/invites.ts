@@ -9,6 +9,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { addMemberToUpcomingEvents } from "./lib/attendance";
 import { requireOwner, requireUser } from "./lib/permissions";
 import { generateInviteToken } from "./lib/tokens";
 import { createNotification } from "./notifications";
@@ -225,6 +226,9 @@ export const getInvitePreview = query({
  *   - isOwner — true if the caller is the group's owner (catches the
  *     "I scanned my own invite as the creator" testing pitfall)
  *
+ * A new member is also added to the group's upcoming events, so they can
+ * RSVP and comment on them.
+ *
  * Idempotent: already a member? Returns without inserting / incrementing
  * usedCount. Throws for invalid/expired/revoked/use-reached tokens.
  */
@@ -270,6 +274,11 @@ export const acceptInvite = mutation({
       groupId: invite.groupId,
       userId,
       joinedAt: Date.now(),
+    });
+    await addMemberToUpcomingEvents(ctx, {
+      groupId: invite.groupId,
+      userId,
+      now: Date.now(),
     });
 
     await ctx.db.patch(invite._id, { usedCount: invite.usedCount + 1 });

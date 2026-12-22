@@ -258,18 +258,18 @@ export async function addMemberToUpcomingEvents(
 ): Promise<number>;
 ```
 
-- [ ] **Step 1: Write the failing tests.** Each creates events, then has a second user accept an invite. Use `vi.useFakeTimers()` and `t.finishAllScheduledFunctions(vi.runAllTimers)`, because creating events schedules pushes.
+- [x] **Step 1: Write the failing tests.** Each creates events, then has a second user accept an invite. Use `vi.useFakeTimers()` and `t.finishAllScheduledFunctions(vi.runAllTimers)`, because creating events schedules pushes.
   - Upcoming `group_shared` event: status `attending`, and `setRsvp` to `maybe` succeeds.
   - Upcoming `personal_shared` event: status `invited`, `respondedAt` undefined, and `addComment` succeeds.
   - Finished and cancelled events: no row.
   - Weekly event that started last year with no end: a row is added.
   - The new member has 0 notifications after joining.
   - A member who created an event, left and rejoined has exactly 1 row on it, with status `attending`.
-- [ ] **Step 2: Run `npm test`.** Expected: FAIL with `You're not on this event's invite list`.
-- [ ] **Step 3: Implement the helper.** Skip deleted events, events without an upcoming occurrence, and events where the user already has a row. Status is `attending` with `respondedAt: now` for `group_shared` events or the event's creator, otherwise `invited`. With `dryRun`, count without inserting.
-- [ ] **Step 4: Call it in `acceptInvite`** right after the `groupMembers` insert.
-- [ ] **Step 5: Run `npm test`.** Expected: PASS.
-- [ ] **Step 6: Commit** `fix: add new members to upcoming events`.
+- [x] **Step 2: Run `npm test`.** Expected: FAIL with `You're not on this event's invite list`.
+- [x] **Step 3: Implement the helper.** Skip deleted events, events without an upcoming occurrence, and events where the user already has a row. Status is `attending` with `respondedAt: now` for `group_shared` events or the event's creator, otherwise `invited`. With `dryRun`, count without inserting.
+- [x] **Step 4: Call it in `acceptInvite`** right after the `groupMembers` insert.
+- [x] **Step 5: Run `npm test`.** Expected: PASS.
+- [x] **Step 6: Commit** `fix: add new members to upcoming events`.
 
 ---
 
