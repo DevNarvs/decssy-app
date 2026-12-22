@@ -17,6 +17,7 @@
  */
 import { RRule } from "rrule";
 import type { Doc } from "../_generated/dataModel";
+import { MAX_REPEATING_DURATION } from "./eventLimits";
 import { isValidTimeZone, utcToWall, wallToUtc } from "./timezone";
 
 const DAY = 86_400_000;
@@ -28,11 +29,6 @@ const FAR_FUTURE = Date.UTC(9999, 0, 1);
 // Earliest series start that is expanded. `rrule` walks every repeat from the
 // start, so a very old one is slow.
 const MIN_SERIES_START = Date.UTC(1970, 0, 1);
-
-// A long event that repeats is in progress many times over, and every one of
-// those instances would be returned.
-export const MAX_REPEATING_DAYS = 31;
-export const MAX_REPEATING_DURATION = MAX_REPEATING_DAYS * DAY;
 
 const ALLOWED_RULE =
   /^(?:RRULE:)?FREQ=(?:DAILY|WEEKLY|MONTHLY|YEARLY)(?:;UNTIL=(\d{4})(\d{2})(\d{2})T235959Z)?$/;

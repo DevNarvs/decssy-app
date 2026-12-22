@@ -279,7 +279,7 @@ export async function addMemberToUpcomingEvents(
 
 **Interfaces**
 - Consumes: Task 5 `addMemberToUpcomingEvents`.
-- Produces: `internal.migrations.backfillAttendees`, an internal action with args `{ dryRun: boolean }` returning `{ groups: number; rows: number }`. It lists the group ids with an internal query, then runs one internal mutation per group so each group is its own transaction.
+- Produces: `internal.migrations.backfillAttendees`, an internal action with args `{ dryRun: boolean }` returning `{ groups: number; rows: number; failed: Id<"groups">[] }`. It lists the group ids with an internal query, then runs one internal mutation per group so each group is its own transaction.
 
 - [x] **Step 1: Write the failing test.** One group with 2 members and 1 upcoming event that has only the creator's row. A dry run returns `{ groups: 1, rows: 1 }` and adds nothing. A real run returns the same and adds 1 row. A second real run returns `rows: 0`.
 - [x] **Step 2: Run `npm test`.** Expected: FAIL.
@@ -297,6 +297,7 @@ A security check of Task 5 showed that a crafted `recurrenceRule` could stall ev
 - [x] Event dates must be between 1970 and 2100, and repeating events can last up to 31 days.
 - [x] Stored rows outside these limits are treated as one-off events.
 - [x] Daily and weekly rules are searched from just before the range, not from the series start.
+- [x] After the branch review: list queries leave out the description and location, the repair reads each group's data once, and the create form explains the date limits.
 
 ---
 
@@ -314,7 +315,7 @@ npx convex run --prod migrations:backfillAttendees '{"dryRun": true}'
 npx convex run --prod migrations:backfillAttendees '{"dryRun": false}'
 ```
 
-Continue to the second command only if the first count looks reasonable. People added this way start getting reminders for those events.
+These are Git Bash commands; in PowerShell write the argument as `'{\"dryRun\": true}'`. Continue to the second command only if the first prints `"failed": []` and its count looks reasonable. A group in `failed` was left unchanged; the reason is in the logs. The second run must print `"failed": []` too. People added this way start getting reminders for those events.
 
 - [ ] **Step 5: Check production.** Find a free evening, open a recurring event, and RSVP as a member who joined late.
 
@@ -332,4 +333,11 @@ Continue to the second command only if the first count looks reasonable. People 
 - The new "too many failed attempts" sign-up error has no friendly message in `AuthForm.tsx`.
 - `.ics` exports of timed recurring events still repeat in UTC, so other calendar apps can show the wrong day or hour.
 - "Create event" from a free slot does not pre-fill the form (PRD §11.4).
+- No limit on how many events a member can create, so a flood of them can still slow a group down or stop reminders for everyone.
+- Only the creator can cancel an event, even after they were removed from the group.
+- All-day repeats end an hour late or early when the clocks change (not in Manila), and so do one-off all-day events from the create form.
+- The month view asks for only the first 6 days of the next month, so later days in its last row show no events.
+- An all-day search with a past start date still lists past days.
+- An all-day event stored with an invalid time zone still breaks `EventTimeDisplay`.
+- Repeats of one event share a list key on the group page.
 - The 31 lint errors, CI, renaming `middleware.ts` to `proxy.ts`, and the reminder job's full table scan.

@@ -7,6 +7,14 @@ import { Loader2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { EventType } from "@/convex/lib/enums";
+import {
+  MAX_EVENT_DATE,
+  MAX_EVENT_YEAR,
+  MAX_REPEATING_DAYS,
+  MAX_REPEATING_DURATION,
+  MIN_EVENT_DATE,
+  MIN_EVENT_YEAR,
+} from "@/convex/lib/eventLimits";
 import { EventTypeSelector } from "./EventTypeSelector";
 import { RecurrenceSelector } from "./RecurrenceSelector";
 import { cn } from "@/lib/utils";
@@ -74,14 +82,40 @@ export function EventCreateForm({ groupId }: Props) {
       // Simplified: parse as local date midnight; small DST edge but fine for MVP.
       const d = new Date(allDayDate + "T00:00:00");
       startUtc = d.getTime();
+      // A cleared field gives NaN.
+      if (isNaN(startUtc)) {
+        setError("Please pick a date.");
+        return;
+      }
       endUtc = startUtc + (24 * 60 * 60 * 1000 - 1);
     } else {
       startUtc = new Date(startLocal).getTime();
       endUtc = new Date(endLocal).getTime();
+      if (isNaN(startUtc) || isNaN(endUtc)) {
+        setError("Please pick a start and end time.");
+        return;
+      }
       if (endUtc <= startUtc) {
         setError("End time must be after start time.");
         return;
       }
+    }
+
+    // The server checks these too, but in production its message is hidden.
+    if (startUtc < MIN_EVENT_DATE || endUtc > MAX_EVENT_DATE) {
+      setError(
+        `Dates must be between ${MIN_EVENT_YEAR} and ${MAX_EVENT_YEAR}.`,
+      );
+      return;
+    }
+    if (
+      recurrenceRule !== undefined &&
+      endUtc - startUtc > MAX_REPEATING_DURATION
+    ) {
+      setError(
+        `Repeating events can last up to ${MAX_REPEATING_DAYS} days.`,
+      );
+      return;
     }
 
     setIsSubmitting(true);

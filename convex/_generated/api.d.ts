@@ -22,6 +22,7 @@ import type * as http from "../http.js";
 import type * as invites from "../invites.js";
 import type * as lib_attendance from "../lib/attendance.js";
 import type * as lib_enums from "../lib/enums.js";
+import type * as lib_eventLimits from "../lib/eventLimits.js";
 import type * as lib_freeSlots from "../lib/freeSlots.js";
 import type * as lib_groupColors from "../lib/groupColors.js";
 import type * as lib_permissions from "../lib/permissions.js";
@@ -57,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   invites: typeof invites;
   "lib/attendance": typeof lib_attendance;
   "lib/enums": typeof lib_enums;
+  "lib/eventLimits": typeof lib_eventLimits;
   "lib/freeSlots": typeof lib_freeSlots;
   "lib/groupColors": typeof lib_groupColors;
   "lib/permissions": typeof lib_permissions;

@@ -9,13 +9,16 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { requireMember, requireUser } from "./lib/permissions";
 import {
-  expandOccurrences,
-  isAllowedRecurrenceRule,
+  MAX_EVENT_DATE,
+  MAX_EVENT_YEAR,
   MAX_REPEATING_DAYS,
   MAX_REPEATING_DURATION,
-} from "./lib/recurrence";
+  MIN_EVENT_DATE,
+  MIN_EVENT_YEAR,
+} from "./lib/eventLimits";
+import { requireMember, requireUser } from "./lib/permissions";
+import { expandOccurrences, isAllowedRecurrenceRule } from "./lib/recurrence";
 import { isValidTimeZone } from "./lib/timezone";
 import { createNotification } from "./notifications";
 
@@ -23,8 +26,6 @@ const TITLE_MIN = 1;
 const TITLE_MAX = 100;
 const DESCRIPTION_MAX = 2000;
 const LOCATION_MAX = 200;
-const DATE_MIN = Date.UTC(1970, 0, 1);
-const DATE_MAX = Date.UTC(2100, 0, 1);
 
 function validate(args: {
   title: string;
@@ -45,9 +46,12 @@ function validate(args: {
     throw new Error(`Description max ${DESCRIPTION_MAX} characters`);
   }
   // Written so that NaN fails too.
-  const inBounds = (ms: number) => ms >= DATE_MIN && ms <= DATE_MAX;
+  const inBounds = (ms: number) =>
+    ms >= MIN_EVENT_DATE && ms <= MAX_EVENT_DATE;
   if (!inBounds(args.startUtc) || !inBounds(args.endUtc)) {
-    throw new Error("Event dates must be between 1970 and 2100");
+    throw new Error(
+      `Event dates must be between ${MIN_EVENT_YEAR} and ${MAX_EVENT_YEAR}`,
+    );
   }
   if (args.endUtc < args.startUtc) {
     throw new Error("Event end must be after start");
@@ -63,6 +67,16 @@ function validate(args: {
   if (!isValidTimeZone(args.eventTimezone)) {
     throw new Error("Invalid IANA timezone");
   }
+}
+
+/**
+ * The event as the list queries return it. Every repeat is a copy of the whole
+ * event, so long text would add up past Convex's 16 MiB return limit. Only
+ * `getEvent` returns the description and location.
+ */
+function withoutDetails(event: Doc<"events">): Doc<"events"> {
+  // Convex leaves undefined fields out of what it sends.
+  return { ...event, description: undefined, location: undefined };
 }
 
 /**
@@ -191,7 +205,9 @@ export const listGroupEvents = query({
     const expanded: Doc<"events">[] = [];
     for (const e of rawEvents) {
       if (e.deletedAt !== undefined) continue;
-      expanded.push(...expandOccurrences(e, rangeStart, rangeEnd));
+      expanded.push(
+        ...expandOccurrences(withoutDetails(e), rangeStart, rangeEnd),
+      );
     }
     return expanded.sort((a, b) => a.startUtc - b.startUtc);
   },
@@ -228,7 +244,7 @@ export const listUpcomingEventsInGroup = query({
     const expanded: Doc<"events">[] = [];
     for (const e of raw) {
       if (e.deletedAt !== undefined) continue;
-      expanded.push(...expandOccurrences(e, now, lookahead, max));
+      expanded.push(...expandOccurrences(withoutDetails(e), now, lookahead, max));
     }
 
     return expanded
@@ -301,7 +317,11 @@ export const listMyEventsInRange = query({
         .collect();
       for (const e of raw) {
         if (e.deletedAt !== undefined) continue;
-        const instances = expandOccurrences(e, rangeStart, rangeEnd);
+        const instances = expandOccurrences(
+          withoutDetails(e),
+          rangeStart,
+          rangeEnd,
+        );
         for (const inst of instances) {
           const g = groupsById.get(inst.groupId.toString());
           enriched.push({
@@ -335,7 +355,11 @@ export const listMyEventsInRange = query({
         const creator = await ctx.db.get(e.createdBy);
         const sharerName =
           creator?.name ?? creator?.email ?? "Shared with you";
-        const instances = expandOccurrences(e, rangeStart, rangeEnd);
+        const instances = expandOccurrences(
+          withoutDetails(e),
+          rangeStart,
+          rangeEnd,
+        );
         for (const inst of instances) {
           enriched.push({
             event: inst,

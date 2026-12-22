@@ -31,6 +31,9 @@ async function setup() {
       startUtc?: number;
       endUtc?: number;
       recurrenceRule?: string;
+      title?: string;
+      description?: string;
+      location?: string;
     } = {},
   ) =>
     asUser.mutation(api.events.createEvent, {
@@ -43,7 +46,7 @@ async function setup() {
       eventTimezone,
       ...overrides,
     });
-  return { asUser, groupId, createEvent };
+  return { t, asUser, groupId, createEvent };
 }
 
 test("createEvent rejects an unknown time zone", async () => {
@@ -190,4 +193,90 @@ test("listUpcomingEventsInGroup includes an event happening now", async () => {
     groupId,
   });
   expect(upcoming?.map((e) => e.title)).toEqual(["Now", "Later"]);
+});
+
+describe("event lists", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  test("leave out the description and location that getEvent returns", async () => {
+    const { t, asUser, groupId, createEvent } = await setup();
+    const details = { description: "Bring a coat", location: "Cafe Lola" };
+    const startUtc = Date.now() + DAY;
+    const dates = { startUtc, endUtc: startUtc + 60 * 60 * 1000 };
+    const range = { rangeStart: Date.now(), rangeEnd: Date.now() + 7 * DAY };
+    const oneOff = await createEvent("Asia/Manila", { ...dates, ...details });
+    const daily = await createEvent("Asia/Manila", {
+      ...dates,
+      ...details,
+      recurrenceRule: "FREQ=DAILY",
+    });
+    // Someone outside the group, who gets both through a share.
+    const guestId = await t.run(async (ctx) => {
+      const guestId = await ctx.db.insert("users", { name: "Ben" });
+      for (const eventId of [oneOff, daily]) {
+        await ctx.db.insert("eventAttendees", {
+          eventId,
+          userId: guestId,
+          status: "attending",
+        });
+      }
+      return guestId;
+    });
+    const asGuest = t.withIdentity({ subject: `${guestId}|session` });
+
+    const mine = await asUser.query(api.events.listMyEventsInRange, range);
+    const shared = await asGuest.query(api.events.listMyEventsInRange, range);
+    const lists = {
+      group: await asUser.query(api.events.listGroupEvents, {
+        groupId,
+        ...range,
+      }),
+      upcoming: await asUser.query(api.events.listUpcomingEventsInGroup, {
+        groupId,
+      }),
+      mine: mine?.map(({ event }) => event),
+      shared: shared?.map(({ event }) => event),
+    };
+    for (const [name, events] of Object.entries(lists)) {
+      const ids = events?.map((event) => event._id) ?? [];
+      expect(ids, name).toContain(oneOff);
+      expect(ids.filter((id) => id === daily).length, name).toBeGreaterThan(1);
+      for (const event of events ?? []) {
+        expect(event, name).not.toHaveProperty("description");
+        expect(event, name).not.toHaveProperty("location");
+      }
+    }
+
+    for (const eventId of [oneOff, daily]) {
+      const detail = await asUser.query(api.events.getEvent, { eventId });
+      expect(detail?.event).toMatchObject(details);
+    }
+  });
+
+  test("a calendar full of long daily events stays small", async () => {
+    const { asUser, createEvent } = await setup();
+    const startUtc = Date.UTC(2027, 0, 1);
+    // The longest text allowed, in characters that take 3 bytes each.
+    const text = (length: number) => "漢".repeat(length);
+    for (let i = 0; i < 31; i++) {
+      await createEvent("Asia/Manila", {
+        title: text(100),
+        description: text(2000),
+        location: text(200),
+        startUtc,
+        endUtc: startUtc + 31 * DAY,
+        recurrenceRule: "FREQ=DAILY",
+      });
+    }
+
+    const events = await asUser.query(api.events.listMyEventsInRange, {
+      rangeStart: startUtc + 60 * DAY,
+      rangeEnd: startUtc + 102 * DAY - 1,
+    });
+    // 42 days, plus the 30 repeats still going from before.
+    expect(events).toHaveLength(31 * (42 + 30));
+    // Convex's own limit is 16 MiB.
+    const bytes = new TextEncoder().encode(JSON.stringify(events)).length;
+    expect(bytes).toBeLessThan(4 * 1024 * 1024);
+  });
 });

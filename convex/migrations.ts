@@ -16,7 +16,7 @@ import {
   internalMutation,
   internalQuery,
 } from "./_generated/server";
-import { addMemberToUpcomingEvents } from "./lib/attendance";
+import { addAllMembersToUpcomingEvents } from "./lib/attendance";
 
 /**
  * Returns the groups that were checked, the rows that were missing from them
@@ -73,23 +73,6 @@ export const _backfillGroup = internalMutation({
   args: { groupId: v.id("groups"), now: v.number(), dryRun: v.boolean() },
   handler: async (ctx, { groupId, now, dryRun }) => {
     if (!(await ctx.db.get(groupId))) return null;
-
-    const members = await ctx.db
-      .query("groupMembers")
-      .withIndex("by_group", (q) => q.eq("groupId", groupId))
-      .collect();
-    // Without the Set, someone listed twice would count double on a dry run.
-    const userIds = new Set(members.map((member) => member.userId));
-
-    let missing = 0;
-    for (const userId of userIds) {
-      missing += await addMemberToUpcomingEvents(ctx, {
-        groupId,
-        userId,
-        now,
-        dryRun,
-      });
-    }
-    return missing;
+    return addAllMembersToUpcomingEvents(ctx, { groupId, now, dryRun });
   },
 });

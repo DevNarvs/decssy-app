@@ -224,3 +224,61 @@ test("dryRun has to be given", async () => {
   ).rejects.toThrow(/dryRun/);
   expect(await attendees()).toHaveLength(1);
 });
+
+// Convex's limits for one transaction, which convex-test leaves off by default.
+test.each([
+  { upcoming: 200, past: 0 },
+  { upcoming: 60, past: 600 },
+])(
+  "50 members with $upcoming upcoming and $past past events fit in one transaction",
+  async ({ upcoming, past }) => {
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    await t.run(async (ctx) => {
+      const ownerId = await ctx.db.insert("users", { name: "Ana" });
+      const groupId = await ctx.db.insert("groups", {
+        name: "Trip",
+        color: "#000000",
+        ownerId,
+        createdAt: NOW,
+      });
+      await ctx.db.insert("groupMembers", {
+        groupId,
+        userId: ownerId,
+        joinedAt: NOW,
+      });
+      for (let i = 1; i < 50; i++) {
+        const userId = await ctx.db.insert("users", { name: `Member ${i}` });
+        await ctx.db.insert("groupMembers", { groupId, userId, joinedAt: NOW });
+      }
+      for (let i = 0; i < upcoming + past; i++) {
+        const startUtc = i < upcoming ? NOW + DAY : NOW - DAY;
+        const eventId = await ctx.db.insert("events", {
+          groupId,
+          type: "group_shared",
+          title: "Dinner",
+          isAllDay: false,
+          startUtc,
+          endUtc: startUtc + HOUR,
+          eventTimezone: "Asia/Manila",
+          createdBy: ownerId,
+          createdAt: NOW,
+        });
+        await ctx.db.insert("eventAttendees", {
+          eventId,
+          userId: ownerId,
+          status: "attending",
+          respondedAt: NOW,
+        });
+      }
+    });
+    const backfill = (dryRun: boolean) =>
+      t.action(internal.migrations.backfillAttendees, { dryRun });
+
+    const expected = { groups: 1, rows: 49 * upcoming, failed: [] };
+    expect(await backfill(true)).toEqual(expected);
+    expect(await backfill(false)).toEqual(expected);
+    // Every row is there now, so this reads the most.
+    expect(await backfill(false)).toEqual({ ...expected, rows: 0 });
+  },
+  30_000,
+);
