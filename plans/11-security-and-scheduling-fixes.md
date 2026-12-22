@@ -237,7 +237,7 @@ export function buildCandidateSlots(args: {
 - [x] **Step 6: Update the form.** Send `Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"`. For timed searches, use the later of the start date's midnight and now as `rangeStart`. If `rangeEnd <= rangeStart`, do not submit; show `Pick an end date that's today or later, and not before the start date.` in a `role="alert"` box styled like the one in `EventCreateForm`.
 - [x] **Step 7: Update `FreeSlotCard`** so 23 hours or longer counts as all day (`>=` instead of `>`).
 - [x] **Step 8: Run `npm test` and `npx tsc --noEmit`.** Expected: PASS.
-- [ ] **Step 9: Check in the app** on the dev deployment: an evening search shows times from 5pm to 10pm, and an end date before the start date shows the message.
+- [x] **Step 9: Check in the app** (done on a local Convex backend instead of the dev deployment): an evening search shows times from 5pm to 10pm, and an end date before the start date shows the message.
 - [x] **Step 10: Commit** `fix: search free times in the searcher's time zone`.
 
 ---

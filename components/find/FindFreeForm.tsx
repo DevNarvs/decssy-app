@@ -36,6 +36,9 @@ export interface FindFreeFormValues {
   timezone: string;
 }
 
+// Same limit as findFreeSlots.
+const MAX_RANGE_MS = 365 * 24 * 60 * 60 * 1000;
+
 interface Props {
   groups: Doc<"groups">[];
   /** Members of the currently-selected group; undefined while loading. */
@@ -111,6 +114,11 @@ export function FindFreeForm({
       setError(
         "Pick an end date that's today or later, and not before the start date.",
       );
+      return;
+    }
+    // The server refuses longer searches.
+    if (rangeEnd - rangeStart > MAX_RANGE_MS) {
+      setError("Pick dates within a year of each other.");
       return;
     }
 
