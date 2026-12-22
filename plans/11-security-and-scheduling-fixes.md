@@ -281,11 +281,11 @@ export async function addMemberToUpcomingEvents(
 - Consumes: Task 5 `addMemberToUpcomingEvents`.
 - Produces: `internal.migrations.backfillAttendees`, an internal action with args `{ dryRun: boolean }` returning `{ groups: number; rows: number }`. It lists the group ids with an internal query, then runs one internal mutation per group so each group is its own transaction.
 
-- [ ] **Step 1: Write the failing test.** One group with 2 members and 1 upcoming event that has only the creator's row. A dry run returns `{ groups: 1, rows: 1 }` and adds nothing. A real run returns the same and adds 1 row. A second real run returns `rows: 0`.
-- [ ] **Step 2: Run `npm test`.** Expected: FAIL.
-- [ ] **Step 3: Implement** and rerun `npm test`. Expected: PASS.
+- [x] **Step 1: Write the failing test.** One group with 2 members and 1 upcoming event that has only the creator's row. A dry run returns `{ groups: 1, rows: 1 }` and adds nothing. A real run returns the same and adds 1 row. A second real run returns `rows: 0`.
+- [x] **Step 2: Run `npm test`.** Expected: FAIL.
+- [x] **Step 3: Implement** and rerun `npm test`. Expected: PASS.
 - [ ] **Step 4: Run it on the dev deployment** (Git Bash): `npx convex run migrations:backfillAttendees '{"dryRun": true}'`, then with `false`, then with `true` again. Expected: the last run reports `rows: 0`.
-- [ ] **Step 5: Commit** `feat: add one-time attendee repair`.
+- [x] **Step 5: Commit** `feat: add one-time attendee repair`.
 
 ---
 
