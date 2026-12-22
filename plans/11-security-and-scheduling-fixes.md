@@ -305,8 +305,8 @@ A security check of Task 5 showed that a crafted `recurrenceRule` could stall ev
 
 Task 1 ships as v1.1.1, using the changelog's release steps.
 
-- [ ] **Step 1: Full check.** Run `npm test`, `npx tsc --noEmit`, `npm run build` and `npx eslint app components convex lib tests middleware.ts`. Expected: everything passes except lint, which reports no more than the existing 31 errors.
-- [ ] **Step 2: Update `CHANGELOG.md`** under `### Fixed` and set the version to `1.1.2`. Commit `chore(release): v1.1.2`.
+- [x] **Step 1: Full check.** Run `npm test`, `npx tsc --noEmit`, `npm run build` and `npx eslint app components convex lib tests middleware.ts`. Expected: everything passes except lint, which reports no more than the existing 31 errors.
+- [x] **Step 2: Update `CHANGELOG.md`** under `### Fixed` and set the version to `1.1.2`. Commit `chore(release): v1.1.2`.
 - [ ] **Step 3: Deploy (Narvs), in this order.** Run `npx convex deploy`, then push. The backend accepts old clients, so this order is safe.
 - [ ] **Step 4: Repair production (Narvs).** Take a backup with `npx convex export --prod --path <folder outside the repo>`; it contains user data, so keep it private. Then run:
 

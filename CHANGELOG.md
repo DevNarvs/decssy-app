@@ -24,6 +24,30 @@ The version shown in the app (Settings → footer) is this `version` from
 
 _Nothing yet._
 
+## [1.1.2] — 2026-12-22
+
+### Fixed
+- **Recurring events** repeat on the right day and hour in their own time zone,
+  including at month ends and when clocks change.
+- **Find a free day** searches morning, afternoon and evening in your own time
+  zone, skips times already past, and explains a date range it can't search
+  instead of crashing.
+- Events already in progress count as busy and show in the group's upcoming list.
+- People who join a group can RSVP and comment on events made before they joined.
+  A one-time repair (`migrations:backfillAttendees`) does the same for existing
+  members.
+
+### Security
+- The server accepts only the repeat options the app offers, so one member can't
+  store a rule that breaks the calendar, reminders or joining for a whole group.
+
+### Changed
+- Event dates must be between 1970 and 2100, and repeating events can last up to
+  31 days. The create form explains both.
+- Event lists no longer include the description and location, which only the
+  event page shows.
+- Added unit tests (`npm test`).
+
 ## [1.1.1] — 2026-12-22
 
 ### Security
