@@ -35,7 +35,7 @@ async function setup() {
       endUtc: Date.UTC(2027, 0, 1, 11),
       eventTimezone,
     });
-  return { createEvent };
+  return { asUser, groupId, createEvent };
 }
 
 test("createEvent rejects an unknown time zone", async () => {
@@ -46,4 +46,28 @@ test("createEvent rejects an unknown time zone", async () => {
 test("createEvent accepts Asia/Manila", async () => {
   const { createEvent } = await setup();
   await expect(createEvent("Asia/Manila")).resolves.toBeTruthy();
+});
+
+test("listUpcomingEventsInGroup includes an event happening now", async () => {
+  const { asUser, groupId } = await setup();
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const add = (title: string, startUtc: number, endUtc: number) =>
+    asUser.mutation(api.events.createEvent, {
+      groupId,
+      type: "group_shared",
+      title,
+      isAllDay: false,
+      startUtc,
+      endUtc,
+      eventTimezone: "Asia/Manila",
+    });
+  await add("Later", now + hour, now + 2 * hour);
+  await add("Now", now - hour, now + hour);
+  await add("Finished", now - 2 * hour, now - hour);
+
+  const upcoming = await asUser.query(api.events.listUpcomingEventsInGroup, {
+    groupId,
+  });
+  expect(upcoming?.map((e) => e.title)).toEqual(["Now", "Later"]);
 });

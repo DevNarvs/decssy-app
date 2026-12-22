@@ -171,8 +171,8 @@ export const listGroupEvents = query({
 });
 
 /**
- * Next N upcoming events in a group from now. Convenience for the group
- * detail page. Returns null if caller isn't a member.
+ * Next N events in a group that are in progress or upcoming. Convenience for
+ * the group detail page. Returns null if caller isn't a member.
  */
 export const listUpcomingEventsInGroup = query({
   args: { groupId: v.id("groups"), limit: v.optional(v.number()) },
@@ -195,15 +195,18 @@ export const listUpcomingEventsInGroup = query({
       .withIndex("by_group", (q) => q.eq("groupId", groupId))
       .collect();
 
+    // No single event can fill more than the whole list, so stop expanding
+    // each one there instead of walking the full year.
+    const max = limit ?? 5;
     const expanded: Doc<"events">[] = [];
     for (const e of raw) {
       if (e.deletedAt !== undefined) continue;
-      expanded.push(...expandOccurrences(e, now, lookahead));
+      expanded.push(...expandOccurrences(e, now, lookahead, max));
     }
 
     return expanded
       .sort((a, b) => a.startUtc - b.startUtc)
-      .slice(0, limit ?? 5);
+      .slice(0, max);
   },
 });
 

@@ -174,7 +174,7 @@ export function hasUpcomingOccurrence(event: Doc<"events">, now: number): boolea
 
 An occurrence is in range when `start <= rangeEnd && (start >= rangeStart || end > rangeStart)`.
 
-- [ ] **Step 1: Write the failing tests.** `ev()` builds a partial event; `starts()` returns the `startUtc` values as ISO strings in the event's zone.
+- [x] **Step 1: Write the failing tests.** `ev()` builds a partial event; `starts()` returns the `startUtc` values as ISO strings in the event's zone.
 
 | Test | Input | Expected starts |
 |---|---|---|
@@ -189,11 +189,11 @@ An occurrence is in range when `start <= rangeEnd && (start >= rangeStart || end
 
 Also test `hasUpcomingOccurrence`: `true` for a one-off in progress and for an old weekly event without an end; `false` for a finished one-off and for a series whose `UNTIL` has passed.
 
-- [ ] **Step 2: Run `npm test`.** Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.** Build the rule with `dtstart = new Date(utcToWall(event.startUtc, tz))`, where `tz` is the event's zone or `"UTC"` if invalid. Query wall-clock time from `utcToWall(rangeStart - duration, tz) - 1 day` to `utcToWall(rangeEnd, tz) + 1 day`, convert each result with `wallToUtc`, then apply the range rule above. Pass an iterator to `rule.between` so it stops once `maxOccurrences` matches are kept. Keep the fallback that treats a malformed rule as a one-off.
-- [ ] **Step 4: Pass `limit ?? 5` as `maxOccurrences`** in `listUpcomingEventsInGroup`. Expanding a daily event over that query's 1-year window took about 10 ms per event in a prototype, which would add up in a busy group.
-- [ ] **Step 5: Run `npm test`.** Expected: PASS.
-- [ ] **Step 6: Commit** `fix: expand recurring events in their own time zone`.
+- [x] **Step 2: Run `npm test`.** Expected: the new tests FAIL.
+- [x] **Step 3: Implement.** Build the rule with `dtstart = new Date(utcToWall(event.startUtc, tz))`, where `tz` is the event's zone or `"UTC"` if invalid. Query wall-clock time from `utcToWall(rangeStart - duration, tz) - 1 day` to `utcToWall(rangeEnd, tz) + 1 day`, convert each result with `wallToUtc`, then apply the range rule above. Pass an iterator to `rule.between` so it stops once `maxOccurrences` matches are kept. Keep the fallback that treats a malformed rule as a one-off.
+- [x] **Step 4: Pass `limit ?? 5` as `maxOccurrences`** in `listUpcomingEventsInGroup`. Expanding a daily event over that query's 1-year window took about 10 ms per event in a prototype, which would add up in a busy group.
+- [x] **Step 5: Run `npm test`.** Expected: PASS.
+- [x] **Step 6: Commit** `fix: expand recurring events in their own time zone`.
 
 Behavior changes: existing recurring events move to their correct times without a data change, and a group's upcoming list now includes events happening right now.
 
@@ -317,6 +317,7 @@ Continue to the second command only if the first count looks reasonable. People 
 - Events are stuck when their creator leaves the group, and the creator can still change them through the API.
 - "Just me" is missing for people who join or create a group before first opening the calendar.
 - Deleting a group leaves share links, reminders and mutes behind.
+- `createEvent` accepts any `recurrenceRule` text, so a crafted call could store a rule that is slow to expand for the whole group. The app itself only sends four simple presets.
 - Deleting an account leaves its `authRateLimits` rows, which can include the person's email.
 - The new "too many failed attempts" sign-up error has no friendly message in `AuthForm.tsx`.
 - `.ics` exports of timed recurring events still repeat in UTC, so other calendar apps can show the wrong day or hour.
