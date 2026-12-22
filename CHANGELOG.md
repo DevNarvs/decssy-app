@@ -24,6 +24,15 @@ The version shown in the app (Settings → footer) is this `version` from
 
 _Nothing yet._
 
+## [1.1.1] — 2026-12-22
+
+### Security
+- Upgraded Convex Auth, Next.js and Convex to patched versions. This closes
+  known ways to guess passwords and password-reset codes without a limit.
+
+### Changed
+- Development now needs Node.js 22.12 or newer.
+
 ## [1.1.0] — 2026-05-13
 
 ### Added
