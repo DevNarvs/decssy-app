@@ -25,6 +25,34 @@ const DAY = 86_400_000;
 // at the year 9999.
 const FAR_FUTURE = Date.UTC(9999, 0, 1);
 
+// Earliest series start that is expanded. `rrule` walks every repeat from the
+// start, so a very old one is slow.
+const MIN_SERIES_START = Date.UTC(1970, 0, 1);
+
+// A long event that repeats is in progress many times over, and every one of
+// those instances would be returned.
+export const MAX_REPEATING_DAYS = 31;
+export const MAX_REPEATING_DURATION = MAX_REPEATING_DAYS * DAY;
+
+const ALLOWED_RULE =
+  /^(?:RRULE:)?FREQ=(?:DAILY|WEEKLY|MONTHLY|YEARLY)(?:;UNTIL=(\d{4})(\d{2})(\d{2})T235959Z)?$/;
+
+/**
+ * Whether a rule is one the app's repeat picker can produce. Other valid
+ * RRULEs can take `rrule` seconds or longer to expand, which would break
+ * every query that reads the event.
+ */
+export function isAllowedRecurrenceRule(rule: string): boolean {
+  const match = ALLOWED_RULE.exec(rule);
+  if (!match) return false;
+  const [, year, month, day] = match;
+  if (year === undefined) return true;
+  // An impossible date either fails to parse or rolls over to another day.
+  const iso = `${year}-${month}-${day}`;
+  const until = new Date(`${iso}T00:00:00Z`);
+  return !isNaN(until.getTime()) && until.toISOString().startsWith(iso);
+}
+
 /** Instances in range, sorted by start; at most the first `maxOccurrences`. */
 export function expandOccurrences(
   event: Doc<"events">,
@@ -40,7 +68,15 @@ export function expandOccurrences(
     start <= rangeEnd && (start >= rangeStart || start + duration > rangeStart);
   const oneOff = () => (inRange(event.startUtc) ? [event] : []);
 
-  if (event.recurrenceRule === undefined) return oneOff();
+  // Rows stored before createEvent checked these may hold anything.
+  if (
+    event.recurrenceRule === undefined ||
+    !isAllowedRecurrenceRule(event.recurrenceRule) ||
+    event.startUtc < MIN_SERIES_START ||
+    duration > MAX_REPEATING_DURATION
+  ) {
+    return oneOff();
+  }
 
   // Older rows were only checked against a regex, so the zone may not exist.
   const tz = isValidTimeZone(event.eventTimezone) ? event.eventTimezone : "UTC";
@@ -51,19 +87,34 @@ export function expandOccurrences(
       : `RRULE:${event.recurrenceRule}`;
     const parsed = RRule.fromString(ruleStr);
     const wallStart = utcToWall(event.startUtc, tz);
+    // A day of slack either side covers any clock change; inRange decides.
+    const searchStart = utcToWall(rangeStart - duration, tz) - DAY;
+    const searchEnd = utcToWall(rangeEnd, tz) + DAY;
+
+    // `rrule` walks every repeat from dtstart, so begin just before the
+    // search. Whole days or weeks on the wall clock keep the time of day and
+    // the weekday. Monthly and yearly rules have few repeats, and which months
+    // have one can depend on the real start (the 31st, Feb 29).
+    const { freq } = parsed.origOptions;
+    const step =
+      freq === RRule.DAILY ? DAY : freq === RRule.WEEKLY ? 7 * DAY : undefined;
+    const skipped =
+      step === undefined
+        ? 0
+        : Math.max(0, Math.floor((searchStart - wallStart) / step)) * step;
+
     // Re-construct with dtstart attached. Any zone in the rule is dropped,
     // since the dates here are already wall-clock time.
     const rule = new RRule({
       ...parsed.origOptions,
-      dtstart: new Date(wallStart),
+      dtstart: new Date(wallStart + skipped),
       tzid: undefined,
     });
 
     const starts: number[] = [];
     rule.between(
-      // A day of slack either side covers any clock change; inRange decides.
-      new Date(utcToWall(rangeStart - duration, tz) - DAY),
-      new Date(utcToWall(rangeEnd, tz) + DAY),
+      new Date(searchStart),
+      new Date(searchEnd),
       true, // inclusive
       (wall) => {
         // The first occurrence keeps its stored start, which may be the
@@ -72,8 +123,8 @@ export function expandOccurrences(
           wall.getTime() === wallStart
             ? event.startUtc
             : wallToUtc(wall.getTime(), tz);
-        // A skipped time moves forward, so in an hourly rule it can land on
-        // or after the next one. Keep starts strictly increasing.
+        // A skipped time moves forward, so where a zone skipped a whole day
+        // it lands on the next one. Keep starts strictly increasing.
         if (start > (starts.at(-1) ?? -Infinity) && inRange(start)) {
           starts.push(start);
         }
@@ -87,7 +138,7 @@ export function expandOccurrences(
       endUtc: start + duration,
     }));
   } catch {
-    // Malformed RRULE or date — silently treat as one-off so the calendar
+    // Malformed date — silently treat as one-off so the calendar
     // doesn't crash.
     return oneOff();
   }

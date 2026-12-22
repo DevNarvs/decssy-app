@@ -10,7 +10,12 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requireMember, requireUser } from "./lib/permissions";
-import { expandOccurrences } from "./lib/recurrence";
+import {
+  expandOccurrences,
+  isAllowedRecurrenceRule,
+  MAX_REPEATING_DAYS,
+  MAX_REPEATING_DURATION,
+} from "./lib/recurrence";
 import { isValidTimeZone } from "./lib/timezone";
 import { createNotification } from "./notifications";
 
@@ -18,6 +23,8 @@ const TITLE_MIN = 1;
 const TITLE_MAX = 100;
 const DESCRIPTION_MAX = 2000;
 const LOCATION_MAX = 200;
+const DATE_MIN = Date.UTC(1970, 0, 1);
+const DATE_MAX = Date.UTC(2100, 0, 1);
 
 function validate(args: {
   title: string;
@@ -25,6 +32,7 @@ function validate(args: {
   startUtc: number;
   endUtc: number;
   eventTimezone: string;
+  recurrenceRule?: string;
 }) {
   const trimmed = args.title.trim();
   if (trimmed.length < TITLE_MIN || trimmed.length > TITLE_MAX) {
@@ -36,8 +44,21 @@ function validate(args: {
   ) {
     throw new Error(`Description max ${DESCRIPTION_MAX} characters`);
   }
+  // Written so that NaN fails too.
+  const inBounds = (ms: number) => ms >= DATE_MIN && ms <= DATE_MAX;
+  if (!inBounds(args.startUtc) || !inBounds(args.endUtc)) {
+    throw new Error("Event dates must be between 1970 and 2100");
+  }
   if (args.endUtc < args.startUtc) {
     throw new Error("Event end must be after start");
+  }
+  if (
+    args.recurrenceRule !== undefined &&
+    args.endUtc - args.startUtc > MAX_REPEATING_DURATION
+  ) {
+    throw new Error(
+      `Repeating events can last up to ${MAX_REPEATING_DAYS} days`,
+    );
   }
   if (!isValidTimeZone(args.eventTimezone)) {
     throw new Error("Invalid IANA timezone");
@@ -71,6 +92,12 @@ export const createEvent = mutation({
     validate(args);
     if (args.location !== undefined && args.location.length > LOCATION_MAX) {
       throw new Error(`Location max ${LOCATION_MAX} characters`);
+    }
+    if (
+      args.recurrenceRule !== undefined &&
+      !isAllowedRecurrenceRule(args.recurrenceRule)
+    ) {
+      throw new Error("Invalid repeat rule");
     }
 
     const now = Date.now();
@@ -474,6 +501,7 @@ export const updateEvent = mutation({
       startUtc: args.startUtc ?? event.startUtc,
       endUtc: args.endUtc ?? event.endUtc,
       eventTimezone: args.eventTimezone ?? event.eventTimezone,
+      recurrenceRule: event.recurrenceRule,
     };
     validate(next);
 

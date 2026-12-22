@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
 
@@ -25,7 +25,14 @@ async function setup() {
     return { userId, groupId };
   });
   const asUser = t.withIdentity({ subject: `${userId}|session` });
-  const createEvent = (eventTimezone: string) =>
+  const createEvent = (
+    eventTimezone: string,
+    overrides: {
+      startUtc?: number;
+      endUtc?: number;
+      recurrenceRule?: string;
+    } = {},
+  ) =>
     asUser.mutation(api.events.createEvent, {
       groupId,
       type: "group_shared",
@@ -34,6 +41,7 @@ async function setup() {
       startUtc: Date.UTC(2027, 0, 1, 10),
       endUtc: Date.UTC(2027, 0, 1, 11),
       eventTimezone,
+      ...overrides,
     });
   return { asUser, groupId, createEvent };
 }
@@ -46,6 +54,118 @@ test("createEvent rejects an unknown time zone", async () => {
 test("createEvent accepts Asia/Manila", async () => {
   const { createEvent } = await setup();
   await expect(createEvent("Asia/Manila")).resolves.toBeTruthy();
+});
+
+test.each([
+  "FREQ=DAILY",
+  "RRULE:FREQ=WEEKLY",
+  "FREQ=MONTHLY;UNTIL=20271231T235959Z",
+])("createEvent accepts the repeat rule %j", async (recurrenceRule) => {
+  const { createEvent } = await setup();
+  await expect(
+    createEvent("Asia/Manila", { recurrenceRule }),
+  ).resolves.toBeTruthy();
+});
+
+test.each([
+  "",
+  "FREQ=SECONDLY",
+  "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+  "RRULE:FREQ=DAILY;INTERVAL=2",
+  "FREQ=DAILY;UNTIL=20260231T235959Z",
+])("createEvent rejects the repeat rule %j", async (recurrenceRule) => {
+  const { createEvent } = await setup();
+  await expect(createEvent("Asia/Manila", { recurrenceRule })).rejects.toThrow(
+    "Invalid repeat rule",
+  );
+});
+
+describe("event dates", () => {
+  const MIN = Date.UTC(1970, 0, 1);
+  const MAX = Date.UTC(2100, 0, 1);
+  const message = "Event dates must be between 1970 and 2100";
+
+  test("createEvent accepts both ends of the allowed range", async () => {
+    const { createEvent } = await setup();
+    await expect(
+      createEvent("Asia/Manila", { startUtc: MIN, endUtc: MAX }),
+    ).resolves.toBeTruthy();
+  });
+
+  test.each([
+    ["start before 1970", { startUtc: MIN - 1 }],
+    ["end after 2100", { endUtc: MAX + 1 }],
+    ["start and end after 2100", { startUtc: MAX + 1, endUtc: MAX + 2 }],
+    ["start and end before 1970", { startUtc: MIN - 2, endUtc: MIN - 1 }],
+    ["start NaN", { startUtc: NaN }],
+    ["end NaN", { endUtc: NaN }],
+    ["start -Infinity", { startUtc: -Infinity }],
+    ["end Infinity", { endUtc: Infinity }],
+  ])("createEvent rejects %s", async (_name, dates) => {
+    const { createEvent } = await setup();
+    await expect(createEvent("Asia/Manila", dates)).rejects.toThrow(message);
+  });
+
+  test.each([
+    ["start", { startUtc: MIN - 1 }],
+    ["end", { endUtc: MAX + 1 }],
+  ])("updateEvent rejects a bad %s", async (_name, dates) => {
+    const { asUser, createEvent } = await setup();
+    const eventId = await createEvent("Asia/Manila");
+    await expect(
+      asUser.mutation(api.events.updateEvent, { eventId, ...dates }),
+    ).rejects.toThrow(message);
+  });
+});
+
+describe("length of repeating events", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const start = Date.UTC(2027, 0, 1, 10); // createEvent's default start
+  const message = "Repeating events can last up to 31 days";
+
+  test("createEvent accepts exactly 31 days", async () => {
+    const { createEvent } = await setup();
+    await expect(
+      createEvent("Asia/Manila", {
+        endUtc: start + 31 * DAY,
+        recurrenceRule: "FREQ=MONTHLY",
+      }),
+    ).resolves.toBeTruthy();
+  });
+
+  test("createEvent rejects 1 ms more", async () => {
+    const { createEvent } = await setup();
+    await expect(
+      createEvent("Asia/Manila", {
+        endUtc: start + 31 * DAY + 1,
+        recurrenceRule: "FREQ=MONTHLY",
+      }),
+    ).rejects.toThrow(message);
+  });
+
+  test("updateEvent accepts exactly 31 days and rejects 1 ms more", async () => {
+    const { asUser, createEvent } = await setup();
+    const eventId = await createEvent("Asia/Manila", {
+      recurrenceRule: "FREQ=MONTHLY",
+    });
+    const setEnd = (endUtc: number) =>
+      asUser.mutation(api.events.updateEvent, { eventId, endUtc });
+    await expect(setEnd(start + 31 * DAY)).resolves.toBeNull();
+    await expect(setEnd(start + 31 * DAY + 1)).rejects.toThrow(message);
+  });
+
+  test("a one-off can be longer", async () => {
+    const { asUser, createEvent } = await setup();
+    const eventId = await createEvent("Asia/Manila", {
+      endUtc: start + 90 * DAY,
+    });
+    await expect(
+      asUser.mutation(api.events.updateEvent, {
+        eventId,
+        endUtc: start + 120 * DAY,
+      }),
+    ).resolves.toBeNull();
+  });
 });
 
 test("listUpcomingEventsInGroup includes an event happening now", async () => {

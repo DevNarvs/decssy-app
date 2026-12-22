@@ -3,8 +3,9 @@ import type { Doc } from "../../convex/_generated/dataModel";
 import {
   expandOccurrences,
   hasUpcomingOccurrence,
+  isAllowedRecurrenceRule,
 } from "../../convex/lib/recurrence";
-import { utcToWall } from "../../convex/lib/timezone";
+import { utcToWall, wallToUtc } from "../../convex/lib/timezone";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -117,14 +118,14 @@ describe("recurring events repeat in their own time zone", () => {
   });
 
   test("two times that land on the same instant count once", () => {
-    // 02:30 does not exist on the 14th, so it moves onto the 03:30 one.
-    const e = ev("2027-03-14T00:30:00-05:00", HOUR, NEW_YORK, "FREQ=HOURLY");
-    const got = expandOccurrences(e, e.startUtc, at("2027-03-14T05:00:00-04:00"));
+    // Samoa skipped the 30th, so that day's repeat moves onto the 31st's.
+    const e = ev("2011-12-28T10:00:00-10:00", HOUR, "Pacific/Apia", "FREQ=DAILY");
+    const got = expandOccurrences(e, e.startUtc, at("2012-01-01T12:00:00+14:00"));
     expect(starts(got)).toEqual([
-      "2027-03-14T00:30:00-05:00",
-      "2027-03-14T01:30:00-05:00",
-      "2027-03-14T03:30:00-04:00",
-      "2027-03-14T04:30:00-04:00",
+      "2011-12-28T10:00:00-10:00",
+      "2011-12-29T10:00:00-10:00",
+      "2011-12-31T10:00:00+14:00",
+      "2012-01-01T10:00:00+14:00",
     ]);
   });
 
@@ -136,6 +137,56 @@ describe("recurring events repeat in their own time zone", () => {
       "2027-11-08T01:30:00-05:00",
     ]);
   });
+});
+
+describe.each(["", "RRULE:"])("isAllowedRecurrenceRule (prefix %j)", (prefix) => {
+  test.each([
+    "FREQ=DAILY",
+    "FREQ=WEEKLY",
+    "FREQ=MONTHLY",
+    "FREQ=YEARLY",
+    "FREQ=DAILY;UNTIL=20261231T235959Z",
+    "FREQ=WEEKLY;UNTIL=20261231T235959Z",
+    "FREQ=MONTHLY;UNTIL=20261231T235959Z",
+    "FREQ=YEARLY;UNTIL=20280229T235959Z",
+  ])("allows %j", (rule) => {
+    expect(isAllowedRecurrenceRule(prefix + rule)).toBe(true);
+  });
+
+  test.each([
+    "",
+    "garbage",
+    "FREQ=HOURLY",
+    "FREQ=MINUTELY",
+    "FREQ=SECONDLY",
+    "FREQ=DAILY;INTERVAL=2",
+    "FREQ=DAILY;COUNT=5",
+    "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+    "FREQ=DAILY;UNTIL=20261231T235959Z;COUNT=5",
+    "UNTIL=20261231T235959Z;FREQ=DAILY",
+    "FREQ=DAILY;UNTIL=20260231T235959Z",
+    "FREQ=DAILY;UNTIL=20270229T235959Z",
+    "FREQ=DAILY;UNTIL=20261301T235959Z",
+    "FREQ=DAILY;UNTIL=20260100T235959Z",
+    "FREQ=DAILY;UNTIL=20261231",
+    "FREQ=DAILY;UNTIL=20261231T000000Z",
+    "FREQ=DAILY;UNTIL=20261231T235959",
+    "FREQ=DAILY\n",
+    "FREQ=DAILY\nDTSTART:19000101T000000Z",
+    "DTSTART:19000101T000000Z\nRRULE:FREQ=DAILY",
+    "freq=daily",
+    "FREQ=daily",
+    "FREQ=DAILY;",
+    "FREQ=DAILY ",
+    " FREQ=DAILY",
+    "RRULE:RRULE:FREQ=DAILY",
+  ])("does not allow %j", (rule) => {
+    expect(isAllowedRecurrenceRule(prefix + rule)).toBe(false);
+  });
+});
+
+test("isAllowedRecurrenceRule does not allow a lower-case prefix", () => {
+  expect(isAllowedRecurrenceRule("rrule:FREQ=DAILY")).toBe(false);
 });
 
 describe("range", () => {
@@ -199,11 +250,161 @@ describe("bad stored data never throws", () => {
     },
   );
 
+  test.each([
+    "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+    "RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+    "FREQ=SECONDLY",
+    "FREQ=DAILY;INTERVAL=2",
+    "FREQ=DAILY;UNTIL=20270231T235959Z",
+  ])(
+    "a rule that is not allowed %j is a one-off",
+    (rule) => {
+      const e = ev("2027-01-04T10:00:00+08:00", HOUR, MANILA, rule);
+      expect(expandOccurrences(e, e.startUtc, e.startUtc + 2 * DAY)).toEqual([e]);
+      expect(hasUpcomingOccurrence(e, e.startUtc)).toBe(true);
+      expect(hasUpcomingOccurrence(e, e.endUtc)).toBe(false);
+    },
+    1000,
+  );
+
+  test("a repeating event longer than 31 days is a one-off", () => {
+    const e = ev("2027-01-04T10:00:00Z", 31 * DAY + 1, "UTC", "FREQ=DAILY");
+    expect(expandOccurrences(e, e.startUtc, e.startUtc + 2 * DAY)).toEqual([e]);
+    expect(hasUpcomingOccurrence(e, e.endUtc)).toBe(false);
+  });
+
+  test("a repeating event of exactly 31 days repeats", () => {
+    const e = ev("2027-01-04T10:00:00Z", 31 * DAY, "UTC", "FREQ=DAILY");
+    expect(
+      expandOccurrences(e, e.startUtc, e.startUtc + 2 * DAY),
+    ).toHaveLength(3);
+  });
+
+  test("a series that starts before 1970 is a one-off", () => {
+    const e = ev("1969-12-31T23:59:59Z", HOUR, "UTC", "FREQ=DAILY");
+    expect(expandOccurrences(e, e.startUtc, e.startUtc + 14 * DAY)).toEqual([e]);
+    expect(hasUpcomingOccurrence(e, e.endUtc)).toBe(false);
+  });
+
+  test("a series that starts exactly at 1970 repeats", () => {
+    const e = ev("1970-01-01T00:00:00Z", HOUR, "UTC", "FREQ=DAILY");
+    expect(expandOccurrences(e, 0, 2 * DAY)).toHaveLength(3);
+  });
+
   test("a start time that is not a valid date gives nothing", () => {
     const e = { ...ev("2027-01-04T10:00:00Z", HOUR, MANILA, "FREQ=DAILY") };
     e.startUtc = e.endUtc = 1e300;
     expect(expandOccurrences(e, 0, DAY)).toEqual([]);
   });
+});
+
+describe("skipping ahead to the range", () => {
+  // Each zone with a time of day its clock changes affect, where it has one,
+  // and two dates on which its clock changed.
+  const zones: [tz: string, time: string, changes: string[]][] = [
+    [MANILA, "09:00:00", ["2027-03-14", "2027-11-07"]],
+    [NEW_YORK, "02:30:00", ["2027-03-14", "2027-11-07"]],
+    ["Australia/Lord_Howe", "02:15:00", ["2027-04-04", "2027-10-03"]],
+    ["Pacific/Apia", "10:00:00", ["2011-12-30", "2012-04-01"]],
+  ];
+  const cases = zones.flatMap(([tz, time, changes]) =>
+    changes.flatMap((change) =>
+      [
+        { freq: "DAILY", step: DAY },
+        { freq: "WEEKLY", step: 7 * DAY },
+      ].map((rule) => ({ tz, time, change, ...rule })),
+    ),
+  );
+
+  test.each(cases)(
+    "$freq in $tz around $change matches a walk from the start",
+    ({ tz, time, change, freq, step }) => {
+      const changeDay = at(`${change}T00:00:00Z`);
+      const dayText = (wall: number) => new Date(wall).toISOString().slice(0, 10);
+      const ranges = (
+        [
+          [changeDay - 14 * DAY, changeDay],
+          [changeDay, changeDay + 14 * DAY],
+          [changeDay - 7 * DAY, changeDay + 7 * DAY],
+        ] as const
+      ).map(([from, to]) => [wallToUtc(from, tz), wallToUtc(to, tz)] as const);
+      const firstDays = [
+        "1970-01-02",
+        "2010-01-01",
+        dayText(changeDay - 17 * DAY), // just before the first range
+        dayText(changeDay - 6 * DAY), // inside some ranges
+      ];
+      const untils = [
+        undefined,
+        dayText(changeDay + 2 * DAY),
+        dayText(changeDay - 60 * DAY), // over before every range
+      ];
+      let found = 0;
+
+      for (const firstDay of firstDays) {
+        const startUtc = wallToUtc(at(`${firstDay}T${time}Z`), tz);
+        const walk: { wall: number; start: number }[] = [];
+        for (
+          let wall = utcToWall(startUtc, tz);
+          wall <= changeDay + 16 * DAY;
+          wall += step
+        ) {
+          const start = wallToUtc(wall, tz);
+          if (start > (walk.at(-1)?.start ?? -Infinity)) {
+            walk.push({ wall, start });
+          }
+        }
+
+        for (const until of untils) {
+          const lastWall = until ? at(`${until}T23:59:59Z`) : Infinity;
+          const suffix = until ? `;UNTIL=${until.replace(/-/g, "")}T235959Z` : "";
+          for (const duration of [2 * HOUR, 3 * DAY, 31 * DAY]) {
+            const e = {
+              startUtc,
+              endUtc: startUtc + duration,
+              eventTimezone: tz,
+              recurrenceRule: `FREQ=${freq}${suffix}`,
+            } as Doc<"events">;
+            for (const [from, to] of ranges) {
+              const want = walk
+                .filter(
+                  ({ wall, start }) =>
+                    wall <= lastWall &&
+                    start <= to &&
+                    (start >= from || start + duration > from),
+                )
+                .map(({ start }) => start);
+              const got = expandOccurrences(e, from, to);
+              const label = `${firstDay} ${e.recurrenceRule} ${duration} ${from}`;
+              expect(got.map((o) => o.startUtc), label).toEqual(want);
+              expect(
+                expandOccurrences(e, from, to, 2).map((o) => o.startUtc),
+                label,
+              ).toEqual(want.slice(0, 2));
+              found += want.length;
+            }
+          }
+        }
+      }
+      expect(found).toBeGreaterThan(0);
+    },
+    20_000,
+  );
+
+  test.each([
+    "FREQ=DAILY",
+    "FREQ=DAILY;UNTIL=20270614T235959Z",
+  ])(
+    "50 events since 1970 expand quickly (%s)",
+    (rule) => {
+      const e = ev("1970-01-01T09:00:00Z", HOUR, MANILA, rule);
+      const now = at("2027-06-15T12:00:00+08:00");
+      for (let i = 0; i < 50; i++) {
+        expect(hasUpcomingOccurrence(e, now)).toBe(rule === "FREQ=DAILY");
+      }
+    },
+    1000,
+  );
 });
 
 describe("maxOccurrences", () => {

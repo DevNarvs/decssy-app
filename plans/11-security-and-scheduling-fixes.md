@@ -289,6 +289,17 @@ export async function addMemberToUpcomingEvents(
 
 ---
 
+### Added during the run: limit repeat rules
+
+A security check of Task 5 showed that a crafted `recurrenceRule` could stall every query for a group, and now joining it too.
+
+- [x] `createEvent` accepts only the rules the repeat picker sends: `FREQ=DAILY|WEEKLY|MONTHLY|YEARLY`, with an optional `UNTIL`.
+- [x] Event dates must be between 1970 and 2100, and repeating events can last up to 31 days.
+- [x] Stored rows outside these limits are treated as one-off events.
+- [x] Daily and weekly rules are searched from just before the range, not from the series start.
+
+---
+
 ### Task 7: Release v1.1.2
 
 Task 1 ships as v1.1.1, using the changelog's release steps.
@@ -317,7 +328,6 @@ Continue to the second command only if the first count looks reasonable. People 
 - Events are stuck when their creator leaves the group, and the creator can still change them through the API.
 - "Just me" is missing for people who join or create a group before first opening the calendar.
 - Deleting a group leaves share links, reminders and mutes behind.
-- `createEvent` accepts any `recurrenceRule` text, so a crafted call could store a rule that is slow to expand for the whole group. The app itself only sends four simple presets.
 - Deleting an account leaves its `authRateLimits` rows, which can include the person's email.
 - The new "too many failed attempts" sign-up error has no friendly message in `AuthForm.tsx`.
 - `.ics` exports of timed recurring events still repeat in UTC, so other calendar apps can show the wrong day or hour.
