@@ -32,7 +32,8 @@ export function FreeSlotCard({
 }) {
   const start = new Date(slot.start);
   const end = new Date(slot.end);
-  const isAllDay = end.getTime() - start.getTime() > 23 * 60 * 60 * 1000;
+  // An all-day slot is only 23 hours long on the day clocks go forward.
+  const isAllDay = end.getTime() - start.getTime() >= 23 * 60 * 60 * 1000;
   const allFree = slot.freeCount === slot.totalCount;
 
   // Pre-fill the event create page using URL params (not yet wired — the

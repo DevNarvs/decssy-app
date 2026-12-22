@@ -33,6 +33,7 @@ export interface FindFreeFormValues {
   durationMinutes: number;
   timeOfDayFilters: TimeOfDay[];
   includeUserIds: Id<"users">[];
+  timezone: string;
 }
 
 interface Props {
@@ -73,6 +74,7 @@ export function FindFreeForm({
     new Set(["afternoon", "evening"]),
   );
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
 
   function toggleTod(t: TimeOfDay) {
     const next = new Set(tod);
@@ -90,12 +92,27 @@ export function FindFreeForm({
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setError(null);
     if (!groupId) return;
     if (!members) return;
 
-    const rangeStart = new Date(startDate + "T00:00:00").getTime();
-    const rangeEnd =
-      new Date(endDate + "T00:00:00").getTime() + 24 * 60 * 60 * 1000 - 1;
+    const now = Date.now();
+    const firstMidnight = new Date(startDate + "T00:00:00").getTime();
+    // Timed searches skip what's already past today.
+    const rangeStart =
+      duration === 0 ? firstMidnight : Math.max(firstMidnight, now);
+    // Up to the next local midnight, since a day can last 23 or 25 hours.
+    const dayAfter = new Date(endDate + "T00:00:00");
+    dayAfter.setDate(dayAfter.getDate() + 1);
+    const rangeEnd = dayAfter.getTime() - 1;
+
+    // Written so that a cleared date, which gives NaN, is caught too.
+    if (!(rangeEnd > rangeStart && rangeEnd > now)) {
+      setError(
+        "Pick an end date that's today or later, and not before the start date.",
+      );
+      return;
+    }
 
     onSubmit({
       groupId,
@@ -106,6 +123,7 @@ export function FindFreeForm({
       includeUserIds: members
         .filter((m) => !excluded.has(m.userId.toString()))
         .map((m) => m.userId),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
   }
 
@@ -217,6 +235,15 @@ export function FindFreeForm({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-md bg-negative/10 px-3 py-2 text-sm font-bold text-negative"
+        >
+          {error}
         </div>
       )}
 

@@ -217,7 +217,7 @@ export function buildCandidateSlots(args: {
 
 `findFreeSlots` gains `timezone: v.optional(v.string())`. `FindFreeFormValues` gains `timezone: string`.
 
-- [ ] **Step 1: Write the failing slot tests**
+- [x] **Step 1: Write the failing slot tests**
 
 | Test | Input | Expected |
 |---|---|---|
@@ -227,18 +227,18 @@ export function buildCandidateSlots(args: {
 | range across a clock change | New York 2027-03-13 to 2027-03-15, 60 min, evening | 27 slots; each day's first starts at 17:00 local |
 | already past | Manila 2027-01-03, `rangeStart` 19:10, 60 min, evening | first slot starts 19:30 |
 
-- [ ] **Step 2: Write the failing query tests** with `convexTest(schema, import.meta.glob("../../convex/**/*.*s"))` and `t.withIdentity({ subject: `${userId}|session` })`:
+- [x] **Step 2: Write the failing query tests** with `convexTest(schema, import.meta.glob("../../convex/**/*.*s"))` and `t.withIdentity({ subject: `${userId}|session` })`:
   - Two Manila members, group event 2027-01-03 18:00–19:00. An evening 60-minute search returns 17:00 with `freeCount` 2, and 18:00 with `freeCount` 0.
   - Passing a non-member's id in `includeUserIds` leaves them out: `totalCount` counts members only, and their name never appears.
   - Omitting `timezone` uses the caller's saved `users.timezone`.
-- [ ] **Step 3: Run `npm test`.** Expected: the new tests FAIL.
-- [ ] **Step 4: Implement `buildCandidateSlots`.** Step through wall-clock days from the day containing `rangeStart` and convert each slot start with `wallToUtc`. A timed slot ends at start + duration; an all-day slot ends at the next local midnight. Drop slots with `start < rangeStart` or `start >= rangeEnd`. Keep the existing windows (8–12, 12–17, 17–22) and the 30-minute step.
-- [ ] **Step 5: Use it in `findFreeSlots`.** The zone is the first valid one of `args.timezone`, the caller's `timezone`, `"UTC"`. Filter `includeUserIds` to current group members before searching.
-- [ ] **Step 6: Update the form.** Send `Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"`. For timed searches, use the later of the start date's midnight and now as `rangeStart`. If `rangeEnd <= rangeStart`, do not submit; show `Pick an end date that's today or later, and not before the start date.` in a `role="alert"` box styled like the one in `EventCreateForm`.
-- [ ] **Step 7: Update `FreeSlotCard`** so 23 hours or longer counts as all day (`>=` instead of `>`).
-- [ ] **Step 8: Run `npm test` and `npx tsc --noEmit`.** Expected: PASS.
+- [x] **Step 3: Run `npm test`.** Expected: the new tests FAIL.
+- [x] **Step 4: Implement `buildCandidateSlots`.** Step through wall-clock days from the day containing `rangeStart` and convert each slot start with `wallToUtc`. A timed slot ends at start + duration; an all-day slot ends at the next local midnight. Drop slots with `start < rangeStart` or `start >= rangeEnd`. Keep the existing windows (8–12, 12–17, 17–22) and the 30-minute step.
+- [x] **Step 5: Use it in `findFreeSlots`.** The zone is the first valid one of `args.timezone`, the caller's `timezone`, `"UTC"`. Filter `includeUserIds` to current group members before searching.
+- [x] **Step 6: Update the form.** Send `Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"`. For timed searches, use the later of the start date's midnight and now as `rangeStart`. If `rangeEnd <= rangeStart`, do not submit; show `Pick an end date that's today or later, and not before the start date.` in a `role="alert"` box styled like the one in `EventCreateForm`.
+- [x] **Step 7: Update `FreeSlotCard`** so 23 hours or longer counts as all day (`>=` instead of `>`).
+- [x] **Step 8: Run `npm test` and `npx tsc --noEmit`.** Expected: PASS.
 - [ ] **Step 9: Check in the app** on the dev deployment: an evening search shows times from 5pm to 10pm, and an end date before the start date shows the message.
-- [ ] **Step 10: Commit** `fix: search free times in the searcher's time zone`.
+- [x] **Step 10: Commit** `fix: search free times in the searcher's time zone`.
 
 ---
 
